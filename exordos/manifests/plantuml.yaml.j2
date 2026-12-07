@@ -1,5 +1,5 @@
 name: "plantuml"
-description: "PlantUML server to render schemas"
+description: "PlantUML interactive editor and diagram rendering server"
 schema_version: 1
 version: "{{ version }}"
 api_version: "v1"
@@ -9,6 +9,14 @@ requirements:
     from_version: "0.0.0"
 
 imports:
+  core_lb:
+    element: "$core"
+    kind: "resource"
+    link: "$core.network.lb.$core_lb"
+  core_lb_http_vhost:
+    element: "$core"
+    kind: "resource"
+    link: "$core.network.lb.$core_lb.vhosts.$core_lb_core_http"
   var_default_cores:
     element: "$core"
     kind: "resource"
@@ -23,8 +31,8 @@ resources:
     plantuml_server:
       name: "plantuml-server"
       project_id: "12345678-c625-4fee-81d5-f691897b8142"
-      cores: $plantuml_server.imports.$var_default_cores:value
-      ram: $plantuml_server.imports.$var_default_ram:value
+      cores: $plantuml.imports.$var_default_cores:value
+      ram: $plantuml.imports.$var_default_ram:value
       disk_spec:
         kind: "disks"
         disks:
@@ -36,7 +44,7 @@ resources:
     plantuml:
       project_id: "12345678-c625-4fee-81d5-f691897b8142"
       name: "plantuml-server"
-      path: "/usr/bin/java -Djava.awt.headless=true -jar /opt/plantuml/plantuml.jar -picoweb:8080:0.0.0.0"
+      path: "/opt/plantuml/tomcat/bin/catalina.sh run"
       user: plantuml
       group: plantuml
       target:
@@ -48,7 +56,40 @@ resources:
       target_status: enabled
       before:
         - kind: shell
-          command: /usr/bin/test -s /opt/plantuml/plantuml.jar
+          command: /usr/bin/test -s /opt/plantuml/tomcat/webapps/plantuml.war
+
+  $plantuml.imports.$core_lb.backend_pools:
+    plantuml_backend_http:
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      parent: $plantuml.imports.$core_lb:uuid
+      endpoints:
+        - kind: host
+          host: $core.compute.nodes.$plantuml_server:default_network:ipv4
+          port: 8080
+          weight: 1
+
+  $plantuml.imports.$core_lb_http_vhost.routes:
+    plantuml_http_route:
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      parent: $plantuml.imports.$core_lb_http_vhost:uuid
+      condition:
+        kind: prefix
+        value: /plantuml
+        allowed_ips:
+          - 0.0.0.0/0
+        actions:
+          - kind: backend
+            pool: $core.network.lb.$core_lb.backend_pools.$plantuml_backend_http:uuid
+            protocol:
+              kind: http
+        modifiers:
+          - kind: auto_header
+            headers:
+              - Host
+              - X-Forwarded-For
+              - X-Forwarded-Port
+              - X-Forwarded-Proto
+              - X-Forwarded-Prefix
 
 exports:
   plantuml_node:
