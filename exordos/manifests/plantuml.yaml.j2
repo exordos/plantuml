@@ -6,17 +6,19 @@ api_version: "v1"
 
 requirements:
   core:
-    from_version: "0.0.0"
+    from_version: "0.6.8"
+  ecosystem_realm:
+    from_version: "0.6.8"
 
 imports:
   core_lb:
     element: "$core"
     kind: "resource"
     link: "$core.network.lb.$core_lb"
-  core_lb_http_vhost:
-    element: "$core"
+  var_realm_ingress_ipv4:
+    element: "$ecosystem_realm"
     kind: "resource"
-    link: "$core.network.lb.$core_lb.vhosts.$core_lb_core_http"
+    link: "$core.vs.variables.$realm_ingress_ipv4"
   var_default_cores:
     element: "$core"
     kind: "resource"
@@ -40,6 +42,33 @@ resources:
             image: "{{ images.plantuml_server }}"
             label: root
 
+  $core.vs.variables:
+    plantuml_realm_public_record:
+      name: "plantuml_realm_public_record"
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      setter:
+        kind: selector
+        selector_strategy: latest
+      tags: [user]
+    plantuml_realm_ingress_ipv4:
+      name: "plantuml_realm_ingress_ipv4"
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      setter:
+        kind: selector
+        selector_strategy: latest
+
+  $core.vs.values:
+    plantuml_realm_public_record:
+      name: "plantuml_realm_public_record"
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      variable: $core.vs.variables.$plantuml_realm_public_record:uuid
+      value: plantuml
+    plantuml_realm_ingress_ipv4:
+      name: "plantuml_realm_ingress_ipv4"
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      variable: $core.vs.variables.$plantuml_realm_ingress_ipv4:uuid
+      value: $plantuml.imports.$var_realm_ingress_ipv4:value
+
   $core.em.services:
     plantuml:
       project_id: "12345678-c625-4fee-81d5-f691897b8142"
@@ -56,7 +85,7 @@ resources:
       target_status: enabled
       before:
         - kind: shell
-          command: /usr/bin/test -s /opt/plantuml/tomcat/webapps/plantuml.war
+          command: /usr/bin/test -s /opt/plantuml/tomcat/webapps/ROOT.war
 
   $plantuml.imports.$core_lb.backend_pools:
     plantuml_backend_http:
@@ -68,13 +97,32 @@ resources:
           port: 8080
           weight: 1
 
-  $plantuml.imports.$core_lb_http_vhost.routes:
-    plantuml_http_route:
+  $core.dns.domains.records:
+    plantuml_dns:
       project_id: "12345678-c625-4fee-81d5-f691897b8142"
-      parent: $plantuml.imports.$core_lb_http_vhost:uuid
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: $core.vs.variables.$plantuml_realm_public_record:value
+        address: $core.vs.variables.$plantuml_realm_ingress_ipv4:value
+
+  $plantuml.imports.$core_lb.vhosts:
+    plantuml_http:
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      parent: $plantuml.imports.$core_lb:uuid
+      domains:
+        - $core.dns.domains.records.$plantuml_dns:full_name
+      protocol: http
+      port: 80
+
+  $core.network.lb.$core_lb.vhosts.$plantuml_http.routes:
+    plantuml_ui_route:
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      parent: $core.network.lb.$core_lb.vhosts.$plantuml_http:uuid
       condition:
         kind: prefix
-        value: /plantuml
+        value: /
         allowed_ips:
           - 0.0.0.0/0
         actions:
@@ -92,6 +140,10 @@ resources:
               - X-Forwarded-Prefix
 
 exports:
+  var_plantuml_realm_public_record:
+    link: "$core.vs.variables.$plantuml_realm_public_record"
+  var_plantuml_realm_ingress_ipv4:
+    link: "$core.vs.variables.$plantuml_realm_ingress_ipv4"
   plantuml_node:
     link: "$core.compute.nodes.$plantuml_server"
     kind: "resource"

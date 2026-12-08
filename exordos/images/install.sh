@@ -39,12 +39,13 @@ printf '%s  %s\n' "$TOMCAT_SHA512" "${build_dir}/tomcat.tar.gz" | sha512sum -c -
 sudo tar -xzf "${build_dir}/tomcat.tar.gz" --strip-components=1 \
   --exclude='*/webapps/*' -C /opt/plantuml/tomcat
 sudo install -d -m 0755 /opt/plantuml/tomcat/webapps
-# The WAR filename sets the servlet context to /plantuml, including the editor
-# and its relative static assets, form submissions and rendering endpoints.
+# Deployed as ROOT: the manifest publishes the node on its own DNS name
+# through the realm LB, so the editor and its relative static assets, form
+# submissions and rendering endpoints have to answer at the site root.
 wget -qO "${build_dir}/plantuml.war" \
   "https://github.com/plantuml/plantuml-server/releases/download/v${PLANTUML_VERSION}/plantuml-jsp-v${PLANTUML_VERSION}.war"
 printf '%s  %s\n' "$PLANTUML_SHA256" "${build_dir}/plantuml.war" | sha256sum -c -
-sudo install -m 0644 "${build_dir}/plantuml.war" /opt/plantuml/tomcat/webapps/plantuml.war
+sudo install -m 0644 "${build_dir}/plantuml.war" /opt/plantuml/tomcat/webapps/ROOT.war
 
 sudo tee /opt/plantuml/tomcat/conf/server.xml >/dev/null <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
